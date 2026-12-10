@@ -1,5 +1,5 @@
 ; variables
-num_ens = 40
+num_ens = toint(getenv("NUM_ENS"))
 nvar = 5
 variables = (/"U","V","PH","T","QVAPOR"/)
 
