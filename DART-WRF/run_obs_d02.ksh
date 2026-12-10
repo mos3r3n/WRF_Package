@@ -126,7 +126,7 @@ EOF
 
 ###############################################################################
 
-if [ "${minute}" -eq "00" ]; then
+if [ "${MN}" = "00" ]; then
    export ASSIM_CONV=TRUE
 else
    export ASSIM_CONV=FALSE

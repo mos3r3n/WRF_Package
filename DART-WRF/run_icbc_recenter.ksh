@@ -10,14 +10,19 @@ while (( IMEM <= ${NUM_MEMBERS} )) ; do
   cp ${REAL_FC_DIR}/${DATE}/wrfinput_d01 $WORK_DIR/${CMEM}/wrfvar_output
   cp ${REAL_FC_DIR}/${DATE}/wrfbdy_d01   $WORK_DIR/${CMEM}/wrfbdy_d01
 
-  ln -sf ${ICBC_ENS_DIR}/${CMEM}/wrfinput_d01 ./wrfinput_d01.${CMEM}
+  ln -sf ${ICBC_ENS_DIR}/${DATE}/${CMEM}/wrfinput_d01 ./wrfinput_d01.${CMEM}
 
   let IMEM=$IMEM+1
 done
 ln -sf ${REAL_FC_DIR}/${DATE}/wrfinput_d01 ./wrfinput_d01
 
-# Recenter to GFS
+# Recenter to GFS (needs one GEFS member per ensemble member)
+if [ ${NUM_GEFS} -lt ${NUM_MEMBERS} ]; then
+  echo "recenter needs NUM_GEFS >= NUM_MEMBERS" > FAIL
+  exit 1
+fi
 cp ${SCRIPTS_DIR}/recenter.ncl .
+export NUM_ENS=${NUM_MEMBERS}
 
 ncl recenter.ncl > recenter.log 2>&1
 
@@ -25,7 +30,6 @@ ncl recenter.ncl > recenter.log 2>&1
 IMEM=1
 while (( $IMEM <= $NUM_MEMBERS )); do
 
-export CMEM=e$MEM
 if [[ $IMEM -lt 100 ]]; then export CMEM=e0$IMEM; fi
 if [[ $IMEM -lt 10  ]]; then export CMEM=e00$IMEM; fi
 

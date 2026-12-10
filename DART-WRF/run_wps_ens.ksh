@@ -1,6 +1,6 @@
 date
 
-export LBC_FREQ_SECOND=`expr 3600 \* ${CYCLE_PERIOD}` 
+export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_ENS_FREQ}` 
 
 export START_DATE=`${BUILD_DIR}/da_advance_time.exe $INITIAL_DATE 0 -w`
 export END_DATE=`${BUILD_DIR}/da_advance_time.exe $INITIAL_DATE $SPINUP_TIME -w`
@@ -88,7 +88,7 @@ fi
    ln -fs ./ungrib/Variable_Tables/Vtable.GEFS Vtable
 
    LOCAL_DATE=$INITIAL_DATE
-   LAST_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} -${LBC_ENS_FREQ} -f ccyymmddhhnn 3>/dev/null)
+   LAST_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} -${LBC_ENS_FREQ} -f ccyymmddhhnn 2>/dev/null)
    FILES=''
    FILES1=''
    while [[ $LOCAL_DATE -le $EDATE ]]; do
@@ -103,12 +103,12 @@ fi
 
       FILES="$FILES $GEFS_DIR/${year}${month}${day}${hour}/gefs.${year}${month}${day}${hour}.${CMEM}"
       if [[ `expr $hour % 6` == 0 ]]; then
-         FILES="$FILES $WPS_INPUT_DIR/gdas1.fnl0p25.${year}${month}${day}${hour}.f00.grib2"
+         FILES1="$FILES1 $WPS_INPUT_DIR/gdas1.fnl0p25.${year}${month}${day}${hour}.f00.grib2"
       elif [[ `expr $hour % 3` == 0 ]]; then
-         FILES="$FILES $WPS_INPUT_DIR/gdas1.fnl0p25.${year1}${month1}${day1}${hour1}.f03.grib2"
+         FILES1="$FILES1 $WPS_INPUT_DIR/gdas1.fnl0p25.${year1}${month1}${day1}${hour1}.f03.grib2"
       fi
       LAST_DATE=$LOCAL_DATE
-      LOCAL_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} ${LBC_ENS_FREQ} -f ccyymmddhhnn 3>/dev/null)
+      LOCAL_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} ${LBC_ENS_FREQ} -f ccyymmddhhnn 2>/dev/null)
    done
    # dealing with the common variables from GSFS
    ./link_grib.csh $FILES
@@ -117,8 +117,9 @@ fi
    # dealing with the rest variables in GFS analysis 
    sed -i "s/prefix = 'UPPER'/prefix = 'SFC'/" namelist.wps
    if [ $IMEM -eq 1 ]; then
+      rm -f GRIBFILE.*
       ./link_grib.csh $FILES1
-       ln -sf ./ungrib/Variable_Tables/Vtable.SFC Vtable
+      ln -sf ./ungrib/Variable_Tables/Vtable.SFC Vtable
       ./ungrib.exe
    else
       ln -sf ${WPS_ENS_DIR}/e001/SFC* .

@@ -190,7 +190,7 @@ if $RUN_RCV && [ "$CYCLE_NUMBER" -eq "0" ]; then
       $SCRIPTS_DIR/run_var_rcv.ksh > ens_rcv.log 2>&1
 
       RC=$?
-      if [[ $? != 0 ]]; then
+      if [[ $RC != 0 ]]; then
             echo $(date) "${ERR}run_rcv failed with error $RC$END"
             echo etkf > FAIL
             break
@@ -211,7 +211,7 @@ if $RUN_BLEND && [ "$CYCLE_NUMBER" -ge "1" ] && [ "${MN}" -eq "00" ] && [ `expr 
    $SCRIPTS_DIR/run_blend.ksh > blend.log 2>&1
    RC=$?
 
-      if [[ $? != 0 ]]; then
+      if [[ $RC != 0 ]]; then
             echo $(date) "${ERR}run_blend failed with error $RC$END"
             echo blend > FAIL
             break 2
@@ -232,7 +232,7 @@ if $RUN_DART_D01 && [ "$CYCLE_NUMBER" -ge "1" ] && [ "${MN}" -eq "00" ] && [ `ex
    $SCRIPTS_DIR/run_dart_d01.ksh > dart_d01.log 2>&1
    RC=$?
    
-      if [[ $? != 0 ]]; then
+      if [[ $RC != 0 ]]; then
             echo $(date) "${ERR}run_etkf failed with error $RC$END"
             echo etkf > FAIL
             break 2
@@ -249,7 +249,7 @@ if $RUN_DART_D02 && [ "$RADAR_NUMBER" -ge "1" ]; then
    $SCRIPTS_DIR/run_dart_d02.ksh > dart_d02.log 2>&1
    RC=$?
 
-      if [[ $? != 0 ]]; then
+      if [[ $RC != 0 ]]; then
             echo $(date) "${ERR}run_etkf failed with error $RC$END"
             echo etkf > FAIL
             break 2
@@ -263,6 +263,8 @@ fi
 
 if  $RUN_ENS_WRF; then  
    
+     export INI_ENS=1
+     export END_ENS=${NUM_MEMBERS}
      export WORK_DIR=${ENS_WRF_DIR}/${DATE}
      if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
      cd $WORK_DIR

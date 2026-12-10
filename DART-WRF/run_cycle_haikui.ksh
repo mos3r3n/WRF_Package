@@ -101,7 +101,7 @@ echo "Run WPS at ${DATE}"
 export WORK_DIR=${WPS_RUN_DIR}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -144,7 +144,7 @@ echo "Run Ensemble WPS for ${DATE}"
 export WORK_DIR=${WPS_ENS_DIR}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -165,10 +165,11 @@ cat job.head $SCRIPTS_DIR/run_wps_ens.ksh > run_wps_ens_${DATE}.ksh
 chmod 744 run_wps_ens_${DATE}.ksh
 ${SUMBIT_CMD} < run_wps_ens_${DATE}.ksh
 
-# Check result
+# Check result (only min(NUM_GEFS,NUM_MEMBERS) members are produced)
+if [ ${NUM_GEFS} -lt ${NUM_MEMBERS} ]; then N_WAIT=${NUM_GEFS}; else N_WAIT=${NUM_MEMBERS}; fi
 for i in {1..40}; do
    i_num=0
-   for IMEM in {1..${NUM_MEMBERS}}; do
+   for IMEM in {1..${N_WAIT}}; do
       CMEM=e`printf %3.3i $IMEM`
       if [ -e ${WORK_DIR}/${CMEM}/SUCCESS ]; then
          let i_num=$i_num+1
@@ -177,11 +178,11 @@ for i in {1..40}; do
          exit
       fi
    done
-   if [ ${i_num} -eq ${NUM_MEMBERS} ]; then
+   if [ ${i_num} -eq ${N_WAIT} ]; then
      break
    fi
    sleep 180
-   if [ i -eq 120 ]; then exit; fi
+   if [ $i -eq 40 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi
 done
 
 fi
@@ -197,7 +198,7 @@ echo "Run REAL for ${DATE}"
 export WORK_DIR=${REAL_FC_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -206,7 +207,7 @@ cat > job.head << EOF
 #BSUB -J real_${DATE}
 #BSUB -n ${REAL_CORE}
 #BSUB -o ${WORK_DIR}/real_${DATE}.out
-#BSUB -e ${WORK_DIR}/wps_ens_${DATE}.err
+#BSUB -e ${WORK_DIR}/real_${DATE}.err
 #BSUB -W ${REAL_WALLTIME}
 
 cd $WORK_DIR
@@ -237,10 +238,10 @@ fi
 if  $RUN_ENS_ICBC && [ "$CYCLE_NUMBER" -eq "0" ]; then
 
 echo "Run Ensemble REAL for ${DATE}"
-export WORK_DIR=${ICBC_ENS_DIR}
+export WORK_DIR=${ICBC_ENS_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm */SUCESS */FAIL job.head
+rm -f */SUCCESS */FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -261,10 +262,11 @@ cat job.head $SCRIPTS_DIR/run_icbc_ens.ksh > run_icbc_ens_${DATE}.ksh
 chmod 744 run_icbc_ens_${DATE}.ksh
 ${SUMBIT_CMD} < run_icbc_ens_${DATE}.ksh
 
-# Check result
+# Check result (only min(NUM_GEFS,NUM_MEMBERS) members are produced)
+if [ ${NUM_GEFS} -lt ${NUM_MEMBERS} ]; then N_WAIT=${NUM_GEFS}; else N_WAIT=${NUM_MEMBERS}; fi
 for i in {1..40}; do
    i_num=0
-   for IMEM in {1..${NUM_MEMBERS}}; do
+   for IMEM in {1..${N_WAIT}}; do
       CMEM=e`printf %3.3i $IMEM`
       if [ -e ${WORK_DIR}/${CMEM}/SUCCESS ]; then
          let i_num=$i_num+1
@@ -273,11 +275,11 @@ for i in {1..40}; do
          exit
       fi
    done
-   if [ ${i_num} -eq ${NUM_MEMBERS} ]; then
+   if [ ${i_num} -eq ${N_WAIT} ]; then
      break
    fi
    sleep 180
-   if [ i -eq 120 ]; then exit; fi
+   if [ $i -eq 40 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi
 done
 
 fi
@@ -291,7 +293,7 @@ echo "Run random cv for ${DATE}"
 export WORK_DIR=${RUN_RCV_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -320,7 +322,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done
 
 fi
@@ -334,16 +336,16 @@ echo "Run icbc recenter for ${DATE}"
 export WORK_DIR=${RECENTER_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
 #!/bin/ksh
 #BSUB -q serial
-#BSUB -J random_cv_${DATE}
+#BSUB -J recenter_${DATE}
 #BSUB -n ${RECENTER_CORE}
-#BSUB -o ${WORK_DIR}/random_cv_${DATE}.out
-#BSUB -e ${WORK_DIR}/random_cv_${DATE}.err
+#BSUB -o ${WORK_DIR}/recenter_${DATE}.out
+#BSUB -e ${WORK_DIR}/recenter_${DATE}.err
 #BSUB -W ${RECENTER_WALLTIME}
 
 cd $WORK_DIR
@@ -363,7 +365,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done
 
 fi
@@ -378,7 +380,7 @@ echo "Run obsproc in D01 for ${DATE}"
 export WORK_DIR=${OBS_D01_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -421,7 +423,7 @@ echo "Run obsproc in D02 for ${DATE}"
 export WORK_DIR=${OBS_D02_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -450,7 +452,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60  
-   if [ i -eq 120 ]; then exit; fi
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi
 done
 
 fi 
@@ -465,7 +467,7 @@ echo "Run blending for ${DATE}"
 export WORK_DIR=${BLEND_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -494,7 +496,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done
 
 fi
@@ -509,7 +511,7 @@ echo "Run EAKF in D01 for ${DATE}"
 export WORK_DIR=${DART_D01_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -538,7 +540,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done
    
 fi
@@ -549,7 +551,7 @@ echo "Run EAKF in D02 for ${DATE}"
 export WORK_DIR=${DART_D02_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm SUCESS FAIL job.head
+rm -f SUCCESS FAIL job.head
 
 # Job header
 cat > job.head << EOF
@@ -578,7 +580,7 @@ for i in {1..120}; do
      exit
    fi
    sleep 60
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done
 
 fi
@@ -596,7 +598,7 @@ else
 fi
 # Calculate how many jobs are needed
 export NUM_JOBS=`expr ${NUM_MEMBERS} / ${MULTI_NUM}`
-if [ `expr ${NUM_MEMBERS} % ${MULTI_MEMBER}` -ne 0 ]; then
+if [ `expr ${NUM_MEMBERS} % ${MULTI_NUM}` -ne 0 ]; then
   let NUM_JOBS=${NUM_JOBS}+1
 fi
 
@@ -604,7 +606,7 @@ echo "Run Ensemble forecast for ${DATE}"
 export WORK_DIR=${ENS_WRF_DIR}/${DATE}
 if [[ ! -d $WORK_DIR ]]; then mkdir -p $WORK_DIR; fi
 cd $WORK_DIR
-rm */SUCCESS */FAIL 
+rm -f */SUCCESS */FAIL
 
 # Sumbit multiple jobs for ensemble forecast
 I_JOB=1
@@ -615,7 +617,7 @@ export INI_ENS=`expr $END_ENS - $MULTI_NUM + 1`
 if [ ${END_ENS} -gt ${NUM_MEMBERS} ] ; then 
    export END_ENS=${NUM_MEMBERS}
 fi
-rm job.head
+rm -f job.head
 
 # Job header
 cat > job.head << EOF
@@ -654,7 +656,7 @@ for i in {1..120}; do
 	   break
    fi
    sleep 180
-   if [ i -eq 120 ]; then exit; fi   
+   if [ $i -eq 120 ]; then echo "Timeout waiting for ${WORK_DIR}"; exit 1; fi   
 done   
 
 fi  

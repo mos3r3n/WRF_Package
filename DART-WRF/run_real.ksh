@@ -6,13 +6,17 @@ else
   export OUTPUT_FREQ_MINUTE=`expr 60 \* ${OUTPUT_INTERVAL}`
 fi
 
-export OUTPUT_FREQ_MINUTE=`expr 3600 \* ${CYCLE_PERIOD}`
+export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_FREQ}`
 
+# Boundaries must cover the whole following cycle (CYCLE_PERIOD) and the
+# final forecast (DE_FCST_RANGE), rounded up to a multiple of LBC_FREQ.
 if [ "${CYCLE_NUMBER}" -eq "0" ]; then
   FCST_RANGE_REAL=${SPINUP_TIME}
 else
-  FCST_RANGE_REAL=${DE_FCST_RANGE}
+  FCST_RANGE_REAL=${CYCLE_PERIOD}
+  if [ ${DE_FCST_RANGE} -gt ${FCST_RANGE_REAL} ]; then FCST_RANGE_REAL=${DE_FCST_RANGE}; fi
 fi
+FCST_RANGE_REAL=$(( (FCST_RANGE_REAL + LBC_FREQ - 1) / LBC_FREQ * LBC_FREQ ))
 
 export START_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE 0 -w`
 export END_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE $FCST_RANGE_REAL -w`

@@ -1,5 +1,7 @@
 date
 
+export WINDOW_START=${WINDOW_START:-${SUB_WINDOW1}}
+export WINDOW_END=${WINDOW_END:-${SUB_WINDOW1}}
 export PRV_DATE=$($BUILD_DIR/da_advance_time.exe $DATE -${WINDOW_START} -f ccyymmddhhnn 2>/dev/null)
 export ADV_DATE=$($BUILD_DIR/da_advance_time.exe $DATE  ${WINDOW_END} -f ccyymmddhhnn 2>/dev/null)
 
@@ -64,8 +66,8 @@ if [[ $CYCLE_NUMBER -le 1 ]]; then
 else
    export inf_initial_from_restart=".true."
    export inf_sd_initial_from_restart=".true."
-   if [[ "${minute}" -eq "00" ]] then
-      export LAST_D01_DATE=$($BUILD_DIR/da_advance_time.exe $DATE -$CYCLE_PERIOD -f ccyymmddhhnn 2>/dev/null)
+   if [[ "${minute}" -eq "00" ]]; then
+      export LAST_D01_DATE=$($BUILD_DIR/da_advance_time.exe $DATE -${CYCLE_PERIOD}h -f ccyymmddhhnn 2>/dev/null)
       ln -sf $DART_D01_DIR/$LAST_D01_DATE/output_postinf_mean.nc input_priorinf_mean.nc 
       ln -sf $DART_D01_DIR/$LAST_D01_DATE/output_postinf_sd.nc   input_priorinf_sd.nc 
    fi

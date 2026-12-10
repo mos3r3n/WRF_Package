@@ -84,11 +84,19 @@ cat > warm.nml << EOF
 EOF
 
 # run blending 
-./warm.exe
+./warm.exe > warm.log 2>&1 || BLEND_FAIL=1
+if [ ! -s wrfinput_d01 ]; then BLEND_FAIL=1; fi
 
 let IMEM=$IMEM+1
 
 done
+
+cd $WORK_DIR
+if [ -n "${BLEND_FAIL}" ]; then
+  echo fail > FAIL
+else
+  echo success > SUCCESS
+fi
 
 exit 0
 

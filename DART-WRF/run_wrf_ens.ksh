@@ -18,7 +18,12 @@ if [ "${RADAR_NUMBER}" -gt "1" ] && [ `expr ${HH} % ${CYCLE_PERIOD}` == 0 ]; the
     export FCST_MINUTE=0
 fi
 
-export LBC_FREQ_SECOND=`expr 3600 \* ${CYCLE_PERIOD}` # for REAL interpolation
+# wrfbdy comes from real.exe (LBC_FREQ) except for GEFS-based cycle-0 members (LBC_ENS_FREQ)
+if [ ${CYCLE_NUMBER} -eq 0 ] && $USE_GEFS; then
+   export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_ENS_FREQ}`
+else
+   export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_FREQ}`
+fi
 export START_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE 0 -w`
 export END_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE ${FCST_RANGE}h${FCST_MINUTE}m -w`
 
@@ -46,7 +51,7 @@ rm namelist.input
 
 export INPUT_FROM_FILE_2=.true.
 if [ "$CYCLE_NUMBER" -eq "0" ];then
-   if [ -e ${RECENTER_DIR}/${DATE}/${CMEM}/wrfvar_output wrfinput_d01 ]; then
+   if [ -e ${RECENTER_DIR}/${DATE}/${CMEM}/wrfvar_output ]; then
      ln -sf ${RECENTER_DIR}/${DATE}/${CMEM}/wrfvar_output wrfinput_d01
      ln -sf ${RECENTER_DIR}/${DATE}/${CMEM}/wrfbdy_d01    wrfbdy_d01
    else
@@ -63,7 +68,14 @@ else
 fi
 
 if [ "${CYCLE_NUMBER}" -ge "1" ] && [ "${MAX_DOM}" -gt "1" ]; then
-   ln -sf $DART_D02_DIR/$DATE/posts/wrfvar_output.${CMEM} wrfinput_d02
+   rm -f wrfinput_d02
+   if [ -e $DART_D02_DIR/$DATE/posts/wrfvar_output.${CMEM} ]; then
+      ln -sf $DART_D02_DIR/$DATE/posts/wrfvar_output.${CMEM} wrfinput_d02
+   elif [ -e $ENS_WRF_DIR/$PREV_DATE/${CMEM}/wrfout_d02_${FILE_DATE} ]; then
+      ln -sf $ENS_WRF_DIR/$PREV_DATE/${CMEM}/wrfout_d02_${FILE_DATE} wrfinput_d02
+   else
+      export INPUT_FROM_FILE_2=.false.
+   fi
 fi
 
 # create namelist.input
@@ -144,7 +156,7 @@ cat > namelist.input << EOF
  stoch_vertstruc_opt                 =1,
  tot_backscat_psi                    =1.0E-5
  tot_backscat_t                      =1.0E-6
- nens                                =$NUM_MEMBERS
+ nens                                =$IMEM
  perturb_bdy                         =$PERT_BDY
  /
  

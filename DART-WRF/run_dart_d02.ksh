@@ -1,5 +1,7 @@
 date
 
+export WINDOW_START=${WINDOW_START:-${SUB_WINDOW2}}
+export WINDOW_END=${WINDOW_END:-${SUB_WINDOW2}}
 export PRV_DATE=$($BUILD_DIR/da_advance_time.exe $DATE -${WINDOW_START} -f ccyymmddhhnn 2>/dev/null)
 export ADV_DATE=$($BUILD_DIR/da_advance_time.exe $DATE  ${WINDOW_END} -f ccyymmddhhnn 2>/dev/null)
 
@@ -82,7 +84,7 @@ cat > script.sed << EOF
       last_bin_center = ${year2},${month2},${day2},${hour2}, 0, 0
 EOF
 
-if [ ${ASSIM_RADAR} -eq "TRUE" ]; then
+if [ "${ASSIM_RADAR}" = "TRUE" ]; then
   sed -f script.sed $NML_DIR/input.nml.d02.radar > input.nml
 else
   sed -f script.sed $NML_DIR/input.nml.d02.conv  > input.nml

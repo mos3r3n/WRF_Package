@@ -1,7 +1,7 @@
 date
 
 export OUTPUT_FREQ_MINUTE=`expr 60 \* ${OUTPUT_INTERVAL}`
-export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_FREQ}` # for REAL interpolation
+export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_ENS_FREQ}` # GEFS interval
 
 export START_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE 0 -w`
 export END_DATE=`${BUILD_DIR}/da_advance_time.exe $DATE $SPINUP_TIME -w`
@@ -75,7 +75,7 @@ cat > namelist.input << EOF
  parent_time_step_ratio              = 1, ${PARENT_GRID_RATIO_2} 
  feedback                            = ${FEEDBACK},
  p_top_requested                     = ${NL_P_TOP_REQUESTED},
- num_metgrid_levels                  = 13
+ num_metgrid_levels                  = ${NL_NUM_METGRID_LEVELS_ENS:-13}
  num_metgrid_soil_levels             = 4,
  hypsometric_opt                     = 2,
  smooth_option                       = 0,
@@ -106,7 +106,7 @@ cat > namelist.input << EOF
  stoch_vertstruc_opt                 =1,
  tot_backscat_psi                    =1.0E-5
  tot_backscat_t                      =1.0E-6
- nens                                =$NUM_MEMBERS
+ nens                                =$IMEM
  perturb_bdy                         =$PERT_BDY
  /
  

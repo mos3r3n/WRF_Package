@@ -19,7 +19,12 @@ if [[ $IMEM -lt 10  ]]; then export CMEM=e00$IMEM; fi
 if [[ ! -d $WORK_DIR/$CMEM ]]; then mkdir -p $WORK_DIR/$CMEM; fi
 cd $WORK_DIR/$CMEM
 
-let SEED1=${ccyy_s} ##$IMEM
+# Different seed per member when each member runs its own RANDOMCV (USE_GEFS)
+if $USE_GEFS; then
+  let SEED1=${ccyy_s}*1000+$IMEM
+else
+  let SEED1=${ccyy_s}
+fi
 		   
 ln -sf ${WRFVAR_DIR}/run/LANDUSE.TBL  ./  
 ln -sf ${WRFVAR_DIR}/var/run/be.dat.cv3 ./be.dat
@@ -103,6 +108,7 @@ len_scaling2=1.0,
 len_scaling3=1.0,
 len_scaling4=1.0,
 len_scaling5=1.0,
+/
 &wrfvar8
 /
 &wrfvar9
@@ -183,7 +189,6 @@ else
   mv $WORK_DIR/e001/wrfvar_output_randomcv.${CMEM} wrfvar_output
 fi
 
-mv 
 
 # update lateral boundary
 ln -sf ${BUILD_DIR}/da_update_bc.exe .
@@ -198,12 +203,22 @@ cat > parame.in << EOF
  iswater            = 17 /
 EOF
 
-./da_update_bc.exe
+./da_update_bc.exe > update_lbc.out 2>&1
+if [ ! -s wrfvar_output ] || ! grep -q 'Update_bc completed successfully' update_lbc.out; then
+  RCV_FAIL=1
+fi
 ###############################
 				
 (( IMEM=IMEM+1 ))
 done
 
-date	
+cd $WORK_DIR
+if [ -n "${RCV_FAIL}" ]; then
+  echo fail > FAIL
+else
+  echo success > SUCCESS
+fi
+
+date
 
 exit 0

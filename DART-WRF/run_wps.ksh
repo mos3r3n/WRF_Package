@@ -1,9 +1,14 @@
 date
 
-export LBC_FREQ_SECOND=`expr 3600 \* ${CYCLE_PERIOD}`
+export LBC_FREQ_SECOND=`expr 3600 \* ${LBC_FREQ}`
+
+# Cover the last cycle's boundaries: max(CYCLE_PERIOD, DE_FCST_RANGE), rounded up to LBC_FREQ
+END_RANGE=${CYCLE_PERIOD}
+if [ ${DE_FCST_RANGE} -gt ${END_RANGE} ]; then END_RANGE=${DE_FCST_RANGE}; fi
+END_RANGE=$(( (END_RANGE + LBC_FREQ - 1) / LBC_FREQ * LBC_FREQ ))
 
 export START_DATE=`${BUILD_DIR}/da_advance_time.exe $INITIAL_DATE 0 -w`
-export END_DATE=`${BUILD_DIR}/da_advance_time.exe $FINAL_DATE $DE_FCST_RANGE -w`
+export END_DATE=`${BUILD_DIR}/da_advance_time.exe $FINAL_DATE $END_RANGE -w`
 
 export ccyy_s=`echo $START_DATE | cut -c1-4`
 export mm_s=`echo $START_DATE | cut -c6-7`
@@ -68,7 +73,7 @@ EOF
 # Run ungrib:
    ln -fs ./ungrib/Variable_Tables/Vtable.GFS Vtable
    LOCAL_DATE=$INITIAL_DATE
-   LAST_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} -${LBC_FREQ} -f ccyymmddhhnn 3>/dev/null)
+   LAST_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} -${LBC_FREQ} -f ccyymmddhhnn 2>/dev/null)
    FILES=''
    while [[ $LOCAL_DATE -le $EDATE ]]; do
       export year=`echo  $LOCAL_DATE | cut -c1-4`
@@ -88,7 +93,7 @@ EOF
          echo "The date $LOCAL_DATE is inappropriate!"  
       fi
       LAST_DATE=$LOCAL_DATE
-      LOCAL_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} ${LBC_FREQ} -f ccyymmddhhnn 3>/dev/null)
+      LOCAL_DATE=$($BUILD_DIR/da_advance_time.exe ${LOCAL_DATE} ${LBC_FREQ} -f ccyymmddhhnn 2>/dev/null)
    done
    ./link_grib.csh $FILES
    rm PFILE* FILE*
