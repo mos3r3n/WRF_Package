@@ -43,15 +43,44 @@ if not os.path.exists(bdy): fail('no bdy '+bdy)
 print("*** Update_bc completed successfully ***")
 ''')
 w('WRFDA/var/build/da_wrfvar.exe',LIB+'''
-t=nml(); n=int(first(get(t,'n_randomcv')))
-for blk in re.findall(r'&(\\w+)',t): pass
-# every &block must be closed before next &
+t=nml()
 body=re.split(r'\\n&',t)
 for b in body[1:]:
     if not re.search(r'^\\s*/\\s*$',b,re.M): fail('unclosed namelist block &'+b.split()[0])
 if not os.path.exists('fg'): fail('no fg')
-for i in range(1,n+1): open('wrfvar_output_randomcv.e%03d'%i,'w').write(open('fg').read())
-open('rsl.out.0000','w').write('ok'); open('rsl.error.0000','w').write('ok')
+atype=first(get(t,'analysis_type') or "'3D-VAR'")
+if atype=='RANDOMCV':
+    n=int(first(get(t,'n_randomcv')))
+    for i in range(1,n+1): open('wrfvar_output_randomcv.e%03d'%i,'w').write(open('fg').read())
+    open('rsl.out.0000','w').write('ok'); open('rsl.error.0000','w').write('ok'); sys.exit(0)
+# ---- 3D-VAR / hybrid EnVar: mimic WRFDA da_solve checks ----
+T=lambda k: (get(t,k) or 'F').strip().rstrip(',').upper() in ('T','.TRUE.')
+cv=int(first(get(t,'cv_options'))); ne=int(first(get(t,'ensdim_alpha') or '0'))
+cloud=int(first(get(t,'cloud_cv_options') or '0')); je=float(first(get(t,'je_factor')))
+if ne>0 and cv==3: fail('Alpha control variables are not implemented for cv_options = 3')
+if T('use_radarobs'):
+    if T('use_radar_rf') and T('use_radar_rhv'): fail('both use_radar_rf and use_radar_rhv')
+    if T('use_radar_rhv') and cloud==1: fail('use_radar_rhv needs cloud_cv_options=3')
+    if not os.path.exists('ob.radar'): fail('no ob.radar')
+if ne>0 and T('alpha_hydrometeors') and cloud==1: fail('alpha_hydrometeors not with cloud_cv_options=1')
+if je<1.0: fail('je_factor < 1')
+if not os.path.exists('be.dat'): fail('no be.dat')
+if any(T(k) for k in ['use_synopobs','use_soundobs']) and not os.path.exists('ob.ascii'): fail('no ob.ascii')
+for i in range(1,ne+1):
+    if not os.path.exists('ep/u.e%03d'%i): fail('missing ep/u.e%03d'%i)
+ad=first(get(t,'analysis_date')).split('.')[0]
+fg=open('fg').read()
+if 'valid='+ad not in fg: fail('fg (%s) not valid at analysis_date %s'%(fg,ad))
+open('wrfvar_output','w').write('valid=%s envar'%ad)
+open('rsl.out.0000','w').write('*** WRF-Var completed successfully ***')
+''')
+w('WRFDA/var/build/gen_be_ep2.exe',LIB+'''
+date,ne,d,f=sys.argv[1:5]; ne=int(ne)
+for i in range(1,ne+1):
+    src='%s/%s.e%03d'%(d,f,i)
+    if not os.path.exists(src): fail('missing member '+src)
+    for v in ['u','v','t','q','ps','qcloud']: open('%s.e%03d'%(v,i),'w').write('x')
+    open('tmp.e%03d'%i,'w').write('x')
 ''')
 for f in ['WRFDA/run/LANDUSE.TBL','WRFDA/var/run/be.dat.cv3']: w(f,'x')
 w('WRFDA/var/obsproc/obsproc.exe',LIB+'''
@@ -155,13 +184,23 @@ open('wrfinput_d01','w').write(open('lam.nc').read()); open('FIXED.asc','w').wri
 ''')
 w('BLEND/output/gm_bias.GFS.15kmMIDUS.asc','x')
 w('bin/ncl','''#!/usr/bin/env python3
-import os
+import os,sys
+if sys.argv[-1].endswith('recenter_ens.ncl'):
+    ana=os.environ['RC_ANALYSIS']; assert os.path.exists(ana), ana
+    assert 'envar' in open(ana).read(), 'analysis is not an EnVar analysis'
+    assert os.environ['RC_VARS']
+    for m in open(os.environ['RC_MEMBER_LIST']).read().split():
+        assert os.path.exists(m) and not os.path.islink(m), m
+        txt=open(m).read()
+        if 'recentered' not in txt: open(m,'a').write(' recentered')
+    print("Recentering finished"); sys.exit(0)
 n=int(os.environ['NUM_ENS'])
 for i in range(1,n+1):
     assert os.path.exists('wrfinput_d01.e%03d'%i), i
     assert os.path.exists('e%03d/wrfvar_output'%i)
 print("Successfully recentering all members!")
 ''')
+w('be/be_d01.dat','x'); w('be/be_d02.dat','x')
 # NML templates
 nml='''&filter_nml
    ens_size = 0,

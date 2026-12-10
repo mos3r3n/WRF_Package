@@ -56,6 +56,9 @@ function set_work_dirs {
    export BLEND_DIR=${EXP_DIR}/blending
    export DART_D01_DIR=${EXP_DIR}/eakf${DIR_SUFFIX}_d01
    export DART_D02_DIR=${EXP_DIR}/eakf${DIR_SUFFIX}_d02
+   export ENVAR_D01_DIR=${EXP_DIR}/envar${DIR_SUFFIX}_d01
+   export ENVAR_D02_DIR=${EXP_DIR}/envar${DIR_SUFFIX}_d02
+   export CTL_WRF_DIR=${EXP_DIR}/ctl_wrf${DIR_SUFFIX}
 }
 export DIR_SUFFIX=""
 
@@ -81,6 +84,10 @@ export RUN_BLEND=false
 export RUN_DART_D01=false
 export RUN_DART_D02=false
 export RUN_ENS_WRF=false
+# Two-way coupled EnKF/EnVar (needs RUN_CTL_WRF=true from cycle 0)
+export RUN_CTL_WRF=false        # deterministic control forecast
+export RUN_ENVAR_D01=false      # hybrid EnVar on d01 + recenter EAKF ensemble (needs RUN_DART_D01)
+export RUN_ENVAR_D02=false      # hybrid EnVar on d02 + recenter EAKF ensemble (needs RUN_DART_D02)
 
 #---- Times --------------------------------------------------------------------
 export DE_FCST_RANGE=1          # forecast length of the last cycle (h)
@@ -105,6 +112,10 @@ export BLEND_CORE=24;      export BLEND_WALLTIME=40
 export EAKF_D01_CORE=120;  export EAKF_D01_WALLTIME=20
 export EAKF_D02_CORE=120;  export EAKF_D02_WALLTIME=45
 export WRF_CORE=120;       export WRF_WALLTIME=12   # per member per forecast hour
+export CTL_WRF_CORE=120;   export CTL_WRF_WALLTIME=15   # control, per forecast hour
+export ENVAR_D01_CORE=120; export ENVAR_D01_WALLTIME=30
+export ENVAR_D02_CORE=240; export ENVAR_D02_WALLTIME=45
+export COUPLE_CORE=1;      export COUPLE_WALLTIME=30
 
 #---- Domain -------------------------------------------------------------------
 export MAP_PROJ=lambert
@@ -163,3 +174,19 @@ export NUM_MEMBERS=40
 export NUM_GEFS=20
 export VAR_DART="U,V,W,PH,T,MU,QVAPOR,U10,V10,T2,Q2,PSFC"
 export VAR_RADAR="U,V,W,PH,T,MU,QVAPOR,U10,V10,T2,Q2,PSFC,QCLOUD,QICE,QRAIN,QSNOW,QGRAUP,REFL_10CM,VT_DBZ_WT"
+
+#---- Hybrid EnVar / two-way coupling ------------------------------------------
+# B = (1-w) B_static + w B_ens ; WRFDA je_factor = 1/w (w=1: pure 3DEnVar)
+export ENVAR_ENS_WEIGHT=0.5
+# Hybrid needs cv_options 5 or 7 with a domain-specific static BE (gen_be);
+# the generic be.dat.cv3 used for RANDOMCV is not allowed with ensemble CVs.
+export ENVAR_CV_OPTIONS=7
+export ENVAR_BE_D01=${BE_DIR}/be_d01.dat
+export ENVAR_BE_D02=${BE_DIR}/be_d02.dat
+export ENVAR_LOC_D01=500        # horizontal localization (alpha_corr_scale, km)
+export ENVAR_LOC_D02=60
+export ENVAR_MAX_EXT_ITS=1      # outer loops
+export ENVAR_NTMAX=100          # inner iterations
+# Fields shifted to the EnVar analysis (same as the DART state; missing ones skipped)
+export ENVAR_RECENTER_VARS_D01="U,V,W,PH,T,MU,QVAPOR,U10,V10,T2,Q2,PSFC"
+export ENVAR_RECENTER_VARS_D02="U,V,W,PH,T,MU,QVAPOR,U10,V10,T2,Q2,PSFC,QCLOUD,QICE,QRAIN,QSNOW,QGRAUP"

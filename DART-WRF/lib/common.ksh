@@ -60,6 +60,16 @@ function member_name { printf "e%03d" $1; }
 # Number of members that GEFS-based steps (ens WPS / ens real) produce.
 function n_gefs_members { min ${NUM_GEFS} ${NUM_MEMBERS}; }
 
+# ens_prior_file <d01|d02> <eNNN> : prior (first-guess) file of a member at DATE
+#   d01: blended first guess if blending ran, else the forecast valid at DATE
+function ens_prior_file {
+   if [[ $1 == d01 && -e ${BLEND_DIR}/${DATE}/$2/wrfinput_d01 ]]; then
+      print ${BLEND_DIR}/${DATE}/$2/wrfinput_d01
+   else
+      print ${ENS_WRF_DIR}/${PREV_DATE}/$2/wrfout_$1_${FILE_DATE}
+   fi
+}
+
 # ---- step results ------------------------------------------------------------
 # Each step leaves SUCCESS or FAIL in its work directory (or in each member
 # directory for per-member steps). The driver polls for these files.

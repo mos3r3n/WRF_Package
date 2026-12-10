@@ -15,7 +15,7 @@ ln -sf ${DART_DIR}/assimilation_code/programs/gen_sampling_err_table/work/sampli
 mkdir -p priors posts
 for (( IMEM = 1; IMEM <= NUM_MEMBERS; IMEM++ )); do
    CMEM=$(member_name $IMEM)
-   PRIOR=${ENS_WRF_DIR}/${PREV_DATE}/${CMEM}/wrfout_d02_${FILE_DATE}
+   PRIOR=$(ens_prior_file d02 ${CMEM})
    [[ -e ${PRIOR} ]] || { finish_step 1 . "missing prior ${PRIOR}"; exit 1; }
    ln -sf ${PRIOR} priors/wrfinput_d02.${CMEM}
    cp ${PRIOR} posts/wrfvar_output.${CMEM}

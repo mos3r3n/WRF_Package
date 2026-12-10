@@ -16,8 +16,7 @@ ln -sf ${DART_DIR}/assimilation_code/programs/gen_sampling_err_table/work/sampli
 mkdir -p priors posts
 for (( IMEM = 1; IMEM <= NUM_MEMBERS; IMEM++ )); do
    CMEM=$(member_name $IMEM)
-   PRIOR=${BLEND_DIR}/${DATE}/${CMEM}/wrfinput_d01
-   [[ -e ${PRIOR} ]] || PRIOR=${ENS_WRF_DIR}/${PREV_DATE}/${CMEM}/wrfout_d01_${FILE_DATE}
+   PRIOR=$(ens_prior_file d01 ${CMEM})
    [[ -e ${PRIOR} ]] || { finish_step 1 . "missing prior ${PRIOR}"; exit 1; }
    ln -sf ${PRIOR} priors/wrfinput_d01.${CMEM}
    cp ${PRIOR} posts/wrfvar_output.${CMEM}
@@ -45,6 +44,13 @@ ${RUN_CMD} ./filter
 ./obs_diag > obs_diag.log 2>&1 || warn "obs_diag failed (diagnostics only)"
 
 log_has dart_log.out 'FINISHED filter.' || { finish_step 1 . "filter failed"; exit 1; }
+
+# Two-way coupling: members are recentered on the EnVar analysis first and the
+# couple_d01 step makes their boundaries, so nothing more to do here.
+if $RUN_ENVAR_D01; then
+   finish_step 0 .
+   exit 0
+fi
 
 # lateral boundaries consistent with each member's analysis
 RC=0

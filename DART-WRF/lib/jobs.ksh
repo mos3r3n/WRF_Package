@@ -80,12 +80,20 @@ function wait_flags {
    done
 }
 
+# start_step <name> <work dir> <step script> <cores> <walltime min> [queue]
+#   Clears old flags and submits the job without waiting (use wait_step later),
+#   so independent steps can run at the same time.
+function start_step {
+   typeset name=$1 wdir=$2 step=$3 cores=$4 wall=$5 queue=${6:-}
+   mkdir -p $wdir && clear_flags $wdir
+   submit_job $name $wdir $step $cores $wall $queue
+}
+
 # run_step <name> <work dir> <step script> <cores> <walltime min> [n members] [queue]
 #   Clears old flags, submits the job, waits, and stops the cycle on failure.
 function run_step {
    typeset name=$1 wdir=$2 step=$3 cores=$4 wall=$5 nmem=${6:-0} queue=${7:-}
-   mkdir -p $wdir && clear_flags $wdir
-   submit_job $name $wdir $step $cores $wall $queue
+   start_step $name $wdir $step $cores $wall $queue
    wait_step $name $wdir $nmem $wall
 }
 

@@ -25,6 +25,13 @@ export RADAR_NUMBER=1
 export RUN_DART_D01=true
 export RUN_DART_D02=true
 export RUN_ENS_WRF=true
+# Two-way coupled EnKF/EnVar (switch on from cycle 0; needs per-domain cv7 BE files)
+#export RUN_CTL_WRF=true
+#export RUN_ENVAR_D01=true
+#export RUN_ENVAR_D02=true
+#export ENVAR_ENS_WEIGHT=0.5
+#export ENVAR_BE_D01=${BE_DIR}/be_d01.dat
+#export ENVAR_BE_D02=${BE_DIR}/be_d02.dat
 
 # Resources / ensemble
 export EAKF_D02_CORE=240
