@@ -17,12 +17,14 @@ DART-WRF/
 ├── lib/
 │   ├── common.ksh         logging, dates, member names, SUCCESS/FAIL flags, da_update_bc
 │   ├── jobs.ksh           build job files, submit (LSF or local), wait for flags
-│   └── namelists.ksh      namelist.input / namelist.wps / obsproc / DART input.nml writers
+│   ├── namelists.ksh      namelist.input / namelist.wps / obsproc / DART input.nml writers
+│   └── envar.ksh          hybrid EnVar (gen_be_ep2 + WRFDA) and EnKF/EnVar recentering
 ├── steps/                 one script per step (sourced by the generated job file)
 │   ├── wps.ksh  wps_ens.ksh  real.ksh  icbc_ens.ksh
 │   ├── var_rcv.ksh  icbc_recenter.ksh  recenter.ncl  blend.ksh
 │   ├── obs_d01.ksh  obs_d02.ksh  dart_d01.ksh  dart_d02.ksh
-│   └── wrf_ens.ksh
+│   ├── envar_d01.ksh  envar_d02.ksh  couple_d01.ksh  couple_d02.ksh  recenter_ens.ncl
+│   └── wrf_ens.ksh  wrf_ctl.ksh
 └── NML/                   (not in the repo) DART templates:
                            input.nml.d01, input.nml.d02.radar, input.nml.d02.conv,
                            input.nml.obs.d01, input.nml.obs.d02
@@ -61,11 +63,12 @@ Restarting: set `INITIAL_DATE` to the cycle to rerun and `CYCLE_NUMBER` /
 | when | steps (if `RUN_*` is true) |
 |---|---|
 | cycle 0 (cold start) | WPS → ens WPS → real → ens real → RANDOMCV → recenter → ensemble WRF (`SPINUP_TIME`) |
-| main cycle (`HH % CYCLE_PERIOD == 0`) | real → obs d01 → obs d02* → blending → DART d01 → DART d02* → ensemble WRF |
-| radar sub-cycle | obs d02 → DART d02 → ensemble WRF (`CYCLE_RADAR` min) |
+| main cycle (`HH % CYCLE_PERIOD == 0`) | real → obs d01 → obs d02* → blending → analysis d01 → analysis d02* → ensemble WRF ∥ control WRF |
+| radar sub-cycle | obs d02 → analysis d02 → ensemble WRF ∥ control WRF (`CYCLE_RADAR` min) |
 | last cycle | as above, forecast `DE_FCST_RANGE` h |
 
-\* once `DATE >= RADAR_START_DATE`.
+\* once `DATE >= RADAR_START_DATE`. "analysis" is DART EAKF alone, or with
+coupling on: DART EAKF ∥ EnVar → recenter (see below). ∥ = run at the same time.
 
 ### Where each step reads from
 
@@ -78,6 +81,53 @@ Restarting: set `INITIAL_DATE` to the cycle to rerun and `CYCLE_NUMBER` /
 | DART d01 | `blending/<DATE>/eNNN` or `ens_wrf/<PREV>/eNNN/wrfout_d01` | `eakf_d01/<DATE>/posts/` |
 | DART d02 | `ens_wrf/<PREV>/eNNN/wrfout_d02` | `eakf_d02/<DATE>/posts/` |
 | ens WRF | recenter / RANDOMCV (cycle 0), DART d01 posts (main cycle), previous forecast (radar sub-cycle); d02 from DART d02 posts, else previous forecast, else interpolated | `ens_wrf/<DATE>/eNNN/` |
+
+## Two-way coupled EnKF / EnVar
+
+```
+prior ensemble x_i^f ──► DART EAKF ──────────────────► x_i^a ─┐
+       │                                                       ├─► x_i^a - mean(x^a) + x_c^a
+       └─► perturbations (gen_be_ep2) ─┐                       │   (+ new wrfbdy for d01)
+control forecast x_c^f ──► WRFDA hybrid 3DEnVar ──────► x_c^a ─┘
+```
+
+* **EnKF → EnVar:** the EnVar background covariance is
+  `(1-w)·B_static + w·B_ens`, with `B_ens` from the same prior ensemble DART uses.
+* **EnVar → EnKF:** the EAKF analysis ensemble is recentered on the EnVar
+  analysis, so the ensemble mean follows the variational analysis and the
+  ensemble keeps the EAKF spread.
+* A deterministic control forecast (`steps/wrf_ctl.ksh`) carries the EnVar
+  analysis to the next analysis time. The ensemble and control forecasts run at the same time.
+* d01 assimilates conventional obs every `CYCLE_PERIOD`. d02 assimilates radar
+  every `CYCLE_RADAR` (radial velocity; reflectivity through retrieved
+  hydrometeors/humidity, `cloud_cv_options=3`, ensemble hydrometeor
+  perturbations `alpha_hydrometeors`), plus conventional obs on the hour.
+
+Switch it on in the experiment file (from cycle 0, so a control forecast exists):
+
+```ksh
+export RUN_CTL_WRF=true
+export RUN_ENVAR_D01=true        # needs RUN_DART_D01=true
+export RUN_ENVAR_D02=true        # needs RUN_DART_D02=true
+export ENVAR_ENS_WEIGHT=0.5      # w; 1.0 = pure 3DEnVar
+export ENVAR_BE_D01=/path/be_d01.dat   # cv_options=7 (or 5) static BE per domain
+export ENVAR_BE_D02=/path/be_d02.dat
+```
+
+| setting | default | meaning |
+|---|---|---|
+| `ENVAR_ENS_WEIGHT` | 0.5 | ensemble weight `w`; WRFDA `je_factor = 1/w` (1.0 switches Jb off) |
+| `ENVAR_CV_OPTIONS` | 7 | static-BE type; **5 or 7 only**: WRFDA stops on ensemble CVs with `cv_options=3`, so the generic `be.dat.cv3` used by RANDOMCV cannot be used here. Make one per domain with `gen_be` (NMC method) |
+| `ENVAR_LOC_D01/D02` | 500 / 60 km | horizontal localization (`alpha_corr_scale`); vertical localization is computed by WRFDA (`alpha_vertloc_opt=2`) |
+| `ENVAR_MAX_EXT_ITS`, `ENVAR_NTMAX` | 1, 100 | outer loops / inner iterations |
+| `ENVAR_RECENTER_VARS_D01/D02` | DART state fields | fields shifted when recentering; `Q*` fields are clipped at 0 |
+
+Notes
+* With no radar volume for an hour, EnVar d02 uses conventional obs only. With no
+  obs at all, the analysis is skipped (`NO_ANALYSIS`), the ensemble is not
+  recentered and the control continues from its forecast.
+* Recentering edits `eakf_d0?/<DATE>/posts/wrfvar_output.eNNN` in place.
+  Doing it twice gives the same result.
 
 ## Time settings that must agree
 
@@ -106,4 +156,8 @@ stub programs (`tests/make_stubs.py`) that check their inputs: namelist
 blocks, boundary coverage and `interval_seconds`, initial-condition valid
 times, d02 inputs, DART inflation restart files. Scenarios: cold start with
 RANDOMCV + recentering, GEFS-based start, restart of a cycle, and a failing
-step (the driver must stop, not hang). Needs ksh93 and python3.
+step (the driver must stop, not hang), two-way coupled hybrid (w=0.5) and pure
+3DEnVar (w=1) runs, and a coupled config without a control forecast (refused).
+The stubs enforce the WRFDA rules the scripts rely on (no ensemble CVs with
+`cv_options=3`, radar option combinations, `ep/` members, first-guess time).
+Needs ksh93 and python3.

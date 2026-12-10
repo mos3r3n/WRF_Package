@@ -11,8 +11,10 @@
 #
 #   cycle 0 (cold start) : WPS -> ens WPS -> real -> ens real -> RANDOMCV
 #                          -> recenter -> ensemble WRF (spin-up)
-#   cycle >= 1           : real -> obs d01/d02 -> blending -> DART d01/d02
-#                          -> ensemble WRF
+#   cycle >= 1           : real -> obs d01/d02 -> blending
+#                          -> analysis d01/d02: DART EAKF || hybrid EnVar (control)
+#                             -> recenter EAKF ensemble on EnVar  (two-way coupling)
+#                          -> ensemble WRF || control WRF
 #===============================================================================
 
 [[ $# -eq 1 ]] || { print -u2 "usage: $0 config/<experiment>.ksh"; exit 2; }
@@ -28,6 +30,15 @@ require_vars EXP_DIR INITIAL_DATE FINAL_DATE RADAR_START_DATE CYCLE_PERIOD \
              CYCLE_RADAR NUM_MEMBERS BUILD_DIR
 [[ -x ${BUILD_DIR}/da_advance_time.exe ]] || die "da_advance_time.exe not found in ${BUILD_DIR}"
 [[ ${ASSIM_RADAR} == @(TRUE|FALSE) ]] || die "ASSIM_RADAR must be TRUE or FALSE"
+
+# Two-way coupled EnKF/EnVar needs the EAKF ensemble analysis and a control forecast
+for d in D01 D02; do
+   eval "envar=\$RUN_ENVAR_$d dart=\$RUN_DART_$d"
+   if $envar; then
+      $dart        || die "RUN_ENVAR_$d=true needs RUN_DART_$d=true (EnVar recenters the EAKF analysis)"
+      $RUN_CTL_WRF || die "RUN_ENVAR_$d=true needs RUN_CTL_WRF=true (EnVar analyzes the control forecast)"
+   fi
+done
 
 #-------------------------------------------------------------------------------
 # set_cycle_times : forecast length, previous/next dates for the current DATE
@@ -67,24 +78,53 @@ function set_cycle_times {
 }
 
 #-------------------------------------------------------------------------------
-# run_ens_wrf : ensemble forecast, MULTI_NUM members per job
+# ens_wrf_walltime : walltime (min) of one ensemble job (MULTI_NUM members)
 #-------------------------------------------------------------------------------
-function run_ens_wrf {
-   typeset wdir=${ENS_WRF_DIR}/${DATE} njobs ijob wall
+function ens_wrf_walltime {
    if (( FCST_RANGE > 0 )); then
-      wall=$(( WRF_WALLTIME * FCST_RANGE * MULTI_NUM ))
+      print $(( WRF_WALLTIME * FCST_RANGE * MULTI_NUM ))
    else
-      wall=$(( WRF_WALLTIME * MULTI_NUM ))
+      print $(( WRF_WALLTIME * MULTI_NUM ))
    fi
+}
+
+#-------------------------------------------------------------------------------
+# start_ens_wrf : submit the ensemble forecast, MULTI_NUM members per job
+#-------------------------------------------------------------------------------
+function start_ens_wrf {
+   typeset wdir=${ENS_WRF_DIR}/${DATE} njobs ijob wall=$(ens_wrf_walltime)
    njobs=$(( (NUM_MEMBERS + MULTI_NUM - 1) / MULTI_NUM ))
    mkdir -p $wdir && clear_flags $wdir
-
    for (( ijob = 1; ijob <= njobs; ijob++ )); do
       export INI_ENS=$(( (ijob - 1) * MULTI_NUM + 1 ))
       export END_ENS=$(min $(( ijob * MULTI_NUM )) ${NUM_MEMBERS})
       submit_job ens_wrf_${DATE}_${INI_ENS}to${END_ENS} $wdir wrf_ens.ksh ${WRF_CORE} $wall
    done
-   wait_step ens_wrf_${DATE} $wdir ${NUM_MEMBERS} $wall
+}
+
+# ctl_wrf_walltime : walltime (min) of the control forecast
+function ctl_wrf_walltime {
+   if (( FCST_RANGE > 0 )); then print $(( CTL_WRF_WALLTIME * FCST_RANGE )); else print ${CTL_WRF_WALLTIME}; fi
+}
+
+#-------------------------------------------------------------------------------
+# analysis <d01|d02> : EAKF and EnVar run side by side on the same prior
+#   ensemble; with EnVar on, the EAKF ensemble is then recentered on the EnVar
+#   analysis (two-way coupling).
+#-------------------------------------------------------------------------------
+function analysis {
+   typeset dom=$1 D dart envar dart_dir envar_dir
+   D=$(print $dom | tr a-z A-Z)
+   eval "dart=\$RUN_DART_$D envar=\$RUN_ENVAR_$D dart_dir=\$DART_${D}_DIR envar_dir=\$ENVAR_${D}_DIR"
+   eval "dcore=\$EAKF_${D}_CORE dwall=\$EAKF_${D}_WALLTIME vcore=\$ENVAR_${D}_CORE vwall=\$ENVAR_${D}_WALLTIME"
+
+   $dart  && start_step eakf_${dom}_${DATE}  ${dart_dir}/${DATE}  dart_${dom}.ksh  $dcore $dwall
+   $envar && start_step envar_${dom}_${DATE} ${envar_dir}/${DATE} envar_${dom}.ksh $vcore $vwall
+   $dart  && wait_step  eakf_${dom}_${DATE}  ${dart_dir}/${DATE}  0 $dwall
+   $envar && wait_step  envar_${dom}_${DATE} ${envar_dir}/${DATE} 0 $vwall
+   $envar && run_step couple_${dom}_${DATE} ${envar_dir}/${DATE}/couple couple_${dom}.ksh \
+                ${COUPLE_CORE} ${COUPLE_WALLTIME} 0 ${SERIAL_QUEUE}
+   return 0
 }
 
 #===============================================================================
@@ -126,14 +166,17 @@ while (( DATE <= FINAL_DATE )); do
    fi
    if (( CYCLE_NUMBER >= 1 )) && $MAIN_CYCLE; then
       $RUN_BLEND    && run_step blending_${DATE} ${BLEND_DIR}/${DATE}      blend.ksh    ${BLEND_CORE}     ${BLEND_WALLTIME}
-      $RUN_DART_D01 && run_step eakf_d01_${DATE} ${DART_D01_DIR}/${DATE}   dart_d01.ksh ${EAKF_D01_CORE}  ${EAKF_D01_WALLTIME}
+      analysis d01
    fi
    if (( RADAR_NUMBER >= 1 )); then
-      $RUN_DART_D02 && run_step eakf_d02_${DATE} ${DART_D02_DIR}/${DATE}   dart_d02.ksh ${EAKF_D02_CORE}  ${EAKF_D02_WALLTIME}
+      analysis d02
    fi
 
-   # ---- ensemble forecast to the next cycle -----------------------------------
-   $RUN_ENS_WRF && run_ens_wrf
+   # ---- ensemble and control forecasts to the next cycle -------------------
+   $RUN_ENS_WRF && start_ens_wrf
+   $RUN_CTL_WRF && start_step ctl_wrf_${DATE} ${CTL_WRF_DIR}/${DATE} wrf_ctl.ksh ${CTL_WRF_CORE} $(ctl_wrf_walltime)
+   $RUN_ENS_WRF && wait_step ens_wrf_${DATE} ${ENS_WRF_DIR}/${DATE} ${NUM_MEMBERS} $(ens_wrf_walltime)
+   $RUN_CTL_WRF && wait_step ctl_wrf_${DATE} ${CTL_WRF_DIR}/${DATE} 0 $(ctl_wrf_walltime)
 
    DATE=${FWD_DATE}
    (( CYCLE_NUMBER++ ))

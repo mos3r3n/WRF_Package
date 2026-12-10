@@ -16,3 +16,10 @@ for s in WPS ENS_WPS REAL_FC ENS_ICBC RCV RECENTER OBS_D01 OBS_D02 BLEND DART_D0
    eval "export RUN_$s=true"
 done
 export RUN_RECENTER=${TEST_RECENTER:-true}
+
+# two-way coupled EnKF/EnVar (TEST_COUPLED=true)
+if [[ ${TEST_COUPLED:-false} == true ]]; then
+   export RUN_CTL_WRF=true RUN_ENVAR_D01=true RUN_ENVAR_D02=true
+   export ENVAR_BE_D01=$MODEL/be/be_d01.dat ENVAR_BE_D02=$MODEL/be/be_d02.dat
+   export ENVAR_ENS_WEIGHT=${TEST_ENS_WEIGHT:-0.5}
+fi
